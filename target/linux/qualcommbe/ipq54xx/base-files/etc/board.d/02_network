@@ -1,0 +1,18 @@
+. /lib/functions/uci-defaults.sh
+. /lib/functions/system.sh
+
+case "$(board_name)" in
+wallys,dr5424s)
+	board_config_update
+	ucidef_set_interfaces_lan_wan "eth0 eth2" "eth1"
+	ucidef_add_wlan "platform/soc@0/c000000.wifi" \
+		"macaddr_base_2g=$(mtd_get_mac_binary "0:ART" 0x12)"
+	ucidef_add_wlan "soc@0/50000000.pcie/pci0002:00/0002:00:00.0/0002:01:00.0" \
+		"macaddr_base_5g=$(mtd_get_mac_binary "0:ART" 0x18)" \
+		"macaddr_base_6g=$(mtd_get_mac_binary "0:ART" 0x1e)"
+
+	board_config_flush
+	;;
+esac
+
+exit 0
