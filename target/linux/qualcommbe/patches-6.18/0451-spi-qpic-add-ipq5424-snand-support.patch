@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alan Gao <1226010136@qq.com>
+Date: Mon, 2 Nov 2026 00:00:00 +0800
+Subject: [PATCH] spi: qpic: add IPQ5424 SPI-NAND support
+
+Use the dedicated QPIC SPI-NAND driver on IPQ5424. Register-read BAM
+transactions can return zero for READID and GET_FEATURE, so use the
+CPU-visible operational registers as a fallback when needed.
+
+Signed-off-by: Alan Gao <1226010136@qq.com>
+
+--- a/include/linux/mtd/nand-qpic-common.h
++++ b/include/linux/mtd/nand-qpic-common.h
+@@ -451,6 +451,7 @@ struct qcom_nandc_props {
+ 	bool supports_bam;
+ 	bool nandc_part_of_qpic;
+ 	bool qpic_version2;
++	bool ipq5424_snand;
+ 	bool use_codeword_fixup;
+ };
+ 
+--- a/drivers/spi/spi-qpic-snand.c
++++ b/drivers/spi/spi-qpic-snand.c
+@@ -1421,13 +1421,25 @@
+ 	}
+ 
+ 	if (copy) {
+ 		qcom_nandc_dev_to_mem(snandc, true);
++		if (snandc->props->ipq5424_snand) {
++			u32 dma_id = le32_to_cpu(snandc->reg_read_buf[0]);
++			u32 mmio_id = readl(snandc->base + NAND_READ_ID);
++
++			dev_info_once(snandc->dev,
++				      "IPQ5424 SPI-NAND READID: dma=%08x mmio=%08x\n",
++				      dma_id, mmio_id);
++			if (!dma_id && mmio_id)
++				snandc->reg_read_buf[0] = cpu_to_le32(mmio_id);
++		}
+ 		memcpy(op->data.buf.in, snandc->reg_read_buf, snandc->buf_count);
+ 	}
+ 
+ 	if (copy_ftr) {
+ 		qcom_nandc_dev_to_mem(snandc, true);
+ 		val = le32_to_cpu(*(__le32 *)snandc->reg_read_buf);
++		if (snandc->props->ipq5424_snand && !val)
++			val = readl(snandc->base + NAND_FLASH_FEATURES);
+ 		val >>= 8;
+ 		memcpy(op->data.buf.in, &val, snandc->buf_count);
+ 	}
+@@ -1628,8 +1640,19 @@
+ 	.supports_bam = true,
+ };
+ 
++static const struct qcom_nandc_props ipq5424_snandc_props = {
++	.dev_cmd_reg_start = 0x7000,
++	.bam_offset = 0x30000,
++	.supports_bam = true,
++	.ipq5424_snand = true,
++};
++
+ static const struct of_device_id qcom_snandc_of_match[] = {
+ 	{
++		.compatible = "qcom,ipq5424-snand",
++		.data = &ipq5424_snandc_props,
++	},
++	{
+ 		.compatible = "qcom,ipq9574-snand",
+ 		.data = &ipq9574_snandc_props,
+ 	},
+--- a/arch/arm64/boot/dts/qcom/ipq5424.dtsi
++++ b/arch/arm64/boot/dts/qcom/ipq5424.dtsi
+@@ -775,8 +775,8 @@
+ 			status = "disabled";
+ 		};
+ 
+-		qpic_nand: nand-controller@79b0000 {
+-			compatible = "qcom,ipq5424-nand";
++		qpic_nand: spi@79b0000 {
++			compatible = "qcom,ipq5424-snand";
+ 			reg = <0 0x079b0000 0 0x10000>;
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+@@ -784,13 +784,12 @@
+ 			clocks = <&gcc GCC_QPIC_CLK>,
+ 				 <&gcc GCC_QPIC_AHB_CLK>,
+ 				 <&gcc GCC_QPIC_IO_MACRO_CLK>;
+-			clock-names = "core", "aon", "io_macro";
++			clock-names = "core", "aon", "iom";
+ 
+ 			dmas = <&qpic_bam 0>,
+ 			       <&qpic_bam 1>,
+-			       <&qpic_bam 2>,
+-			       <&qpic_bam 3>;
+-			dma-names = "tx", "rx", "cmd", "sts";
++			       <&qpic_bam 2>;
++			dma-names = "tx", "rx", "cmd";
+ 
+ 			qcom,io-macro-max-frequency = <320000000>;
+ 			qcom,io-macro-clock-rates = <24000000 100000000
+@@ -798,10 +797,14 @@
+ 
+ 			status = "disabled";
+ 
+-			nand@0 {
++			flash@0 {
++				compatible = "spi-nand";
+ 				reg = <0>;
++				#address-cells = <1>;
++				#size-cells = <1>;
++				nand-ecc-engine = <&qpic_nand>;
+ 				nand-ecc-strength = <8>;
+ 				nand-ecc-step-size = <512>;
+ 			};
+ 		};
+ 
