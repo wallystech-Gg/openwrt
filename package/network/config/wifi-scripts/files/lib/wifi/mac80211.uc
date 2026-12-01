@@ -121,6 +121,11 @@ for (let phy_name, phy in wlan) {
 		if (length(info.radios) > 0)
 			id += `\nset ${s}.radio='${radio.index}'`;
 
+		let macaddr_base = phy[`macaddr_base_${band_name}`] ?? "";
+		if (match(macaddr_base, /^[0-9a-f][02468ace](:[0-9a-f]{2}){5}$/i) &&
+		    macaddr_base != "00:00:00:00:00:00")
+			id += `\nset ${s}.macaddr_base='${macaddr_base}'`;
+
 		print(`set ${s}=wifi-device
 set ${s}.type='mac80211'
 set ${s}.${id}
