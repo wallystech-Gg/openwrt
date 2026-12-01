@@ -1,0 +1,45 @@
+Subject: net: phy: qca81xx: wait for 2.5G XPCS autonegotiation
+
+At 2.5 Gbps, wait for the XPCS autonegotiation completion bit instead
+of requiring the ready mask used at other speeds. Clear the completion
+latch and let the link settle before retiming the Ethernet data path.
+
+This avoids periodic latency spikes on the DR5424S PoE RJ45 port. The
+existing sequence for other link speeds is unchanged.
+
+diff --git a/drivers/net/phy/qca81xx.c b/drivers/net/phy/qca81xx.c
+--- a/drivers/net/phy/qca81xx.c
++++ b/drivers/net/phy/qca81xx.c
+@@ -23,6 +23,7 @@
+ #define XPCS_FIFO_RESET		BIT(10)
+ #define XPCS_SOFT_RESET		BIT(15)
+ #define XPCS_AN_STATUS		0x8002
++#define XPCS_AN_COMPLETE	BIT(0)
+ #define XPCS_AN_READY		0x2f01
+ 
+ #define E2S_TX_CMD		0x800000
+@@ -189,12 +190,23 @@ static int qca81xx_fix_speed(struct phy_device *phydev, int speed)
+ 	if (ret < 0)
+ 		return ret;
+ 	ret = read_poll_timeout(mdiobus_c45_read, val,
+-				val < 0 || (val & XPCS_AN_READY) == XPCS_AN_READY,
++				val < 0 || (speed == SPEED_2500 ?
++				val & XPCS_AN_COMPLETE :
++				(val & XPCS_AN_READY) == XPCS_AN_READY),
+ 				10000, 2000000, false, bus, pcs, MDIO_MMD_VEND2,
+ 				XPCS_AN_STATUS);
+ 	if (ret || val < 0)
+ 		return ret ? ret : val;
+ 
++	if (speed == SPEED_2500) {
++		/* Clear the completion latch before retiming the data path. */
++		ret = mdiobus_c45_modify(bus, pcs, MDIO_MMD_VEND2,
++					XPCS_AN_STATUS, XPCS_AN_COMPLETE, 0);
++		if (ret < 0)
++			return ret;
++		fsleep(10000);
++	}
++
+ 	ret = qca81xx_e2s_rate(phydev, E2S_TX_CMD, 4, rcg, div);
+ 	if (ret)
+ 		return ret;
