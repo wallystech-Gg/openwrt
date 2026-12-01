@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alan Gao <1226010136@qq.com>
+Date: Wed, 4 Nov 2026 10:00:00 +0800
+Subject: [PATCH] wifi: ath12k: wifi7: select memory mode for IPQ5424 AHB
+
+The IPQ5424 AHB device is used on boards with 512 MiB of RAM.  The AHB
+path currently starts with the default memory profile, while the firmware
+requires the low-memory profile on these boards.
+
+Select the low-memory profile for the IPQ5424 AHB path so the target uses
+the memory layout expected by the firmware.
+
+Signed-off-by: Alan Gao <1226010136@qq.com>
+---
+ drivers/net/wireless/ath/ath12k/wifi7/ahb.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+--- a/drivers/net/wireless/ath/ath12k/wifi7/ahb.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/ahb.c
+@@ -51,7 +51,7 @@
+ 		return -EOPNOTSUPP;
+ 	}
+ 
+-	ab->target_mem_mode = ATH12K_QMI_MEMORY_MODE_DEFAULT;
++	ab->target_mem_mode = ATH12K_QMI_MEMORY_MODE_LOW_512_M;
+ 	ab->hw_rev = hw_rev;
+
+ 	ret = ath12k_wifi7_hw_init(ab);

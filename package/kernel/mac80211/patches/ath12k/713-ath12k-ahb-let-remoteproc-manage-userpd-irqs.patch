@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alan Gao <1226010136@qq.com>
+Date: Thu, 5 Nov 2026 10:30:00 +0800
+Subject: [PATCH] ath12k: ahb: let remoteproc manage UserPD interrupts
+
+When the root WCSS remoteproc owns the UserPD lifecycle, ath12k does not
+use its direct UserPD start and stop path. Avoid registering a second set
+of handlers for the UserPD SMP2P interrupts in that case.
+
+Keep the existing ath12k interrupt handling for platforms that do not use
+the remoteproc-managed UserPD boot path.
+
+Signed-off-by: Alan Gao <1226010136@qq.com>
+---
+ drivers/net/wireless/ath/ath12k/ahb.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+--- a/drivers/net/wireless/ath/ath12k/ahb.c
++++ b/drivers/net/wireless/ath/ath12k/ahb.c
+@@ -917,4 +917,7 @@ static int ath12k_ahb_configure_rproc(struct ath12k_base *ab)
+ 		}
+ 	}
+ 
++	if (ath12k_ahb_uses_remoteproc_userpd(ab_ahb))
++		return 0;
++
+ 	return ath12k_ahb_config_rproc_irq(ab);
+ }
+-- 
+2.34.1

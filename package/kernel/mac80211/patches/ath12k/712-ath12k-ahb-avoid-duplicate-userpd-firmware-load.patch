@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alan Gao <1226010136@qq.com>
+Date: Wed, 4 Nov 2026 15:30:00 +0800
+Subject: [PATCH] wifi: ath12k: ahb: avoid duplicate UserPD firmware loading
+
+Some AHB devices use the q6v5 remoteproc driver to load and start the
+UserPD firmware. In that case ath12k must not load the same firmware
+again from its own power-up callback.
+
+Use the qcom,userpd-bootargs property on the root remoteproc to select
+the remoteproc-managed path. Keep the existing ath12k UserPD loading
+path for devices without that property.
+
+Signed-off-by: Alan Gao <1226010136@qq.com>
+---
+ drivers/net/wireless/ath/ath12k/ahb.c | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+--- a/drivers/net/wireless/ath/ath12k/ahb.c
++++ b/drivers/net/wireless/ath/ath12k/ahb.c
+@@ -331,6 +331,13 @@ static void ath12k_ahb_stop(struct ath12k_base *ab)
+ 	ath12k_ce_cleanup_pipes(ab);
+ }
+ 
++static bool ath12k_ahb_uses_remoteproc_userpd(struct ath12k_ahb *ab_ahb)
++{
++	struct device_node *np = ab_ahb->tgt_rproc->dev.parent->of_node;
++
++	return np && of_property_read_bool(np, "qcom,userpd-bootargs");
++}
++
+ static int ath12k_ahb_power_up(struct ath12k_base *ab)
+ {
+ 	struct ath12k_ahb *ab_ahb = ath12k_ab_to_ahb(ab);
+@@ -346,6 +353,16 @@ static int ath12k_ahb_power_up(struct ath12k_base *ab)
+ 	u32 pasid;
+ 	int ret;
+ 
++	if (ath12k_ahb_uses_remoteproc_userpd(ab_ahb)) {
++		if (ab_ahb->tgt_rproc->state == RPROC_RUNNING)
++			return 0;
++
++		ret = rproc_boot(ab_ahb->tgt_rproc);
++		if (ret)
++			ath12k_err(ab, "failed to boot the remote processor Q6\n");
++		return ret;
++	}
++
+ 	rmem = ath12k_core_get_reserved_mem(ab, 0);
+ 	if (!rmem)
+ 		return -ENODEV;
+@@ -471,0 +488,5 @@ static void ath12k_ahb_power_down(struct ath12k_base *ab, bool is_suspend)
++	if (ath12k_ahb_uses_remoteproc_userpd(ab_ahb)) {
++		if (ab_ahb->tgt_rproc->state == RPROC_RUNNING)
++			rproc_shutdown(ab_ahb->tgt_rproc);
++		return;
++	}
+-- 
+2.34.1

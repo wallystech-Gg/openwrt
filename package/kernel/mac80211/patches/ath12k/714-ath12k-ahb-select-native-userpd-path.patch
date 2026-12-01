@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alan Gao <1226010136@qq.com>
+Date: Fri, 6 Nov 2026 17:35:00 +0800
+Subject: [PATCH] ath12k: ahb: select native UserPD path explicitly
+
+IPQ5424 keeps the WCSS UserPD boot arguments in the device tree so the
+root firmware can consume them, while ath12k starts the UserPD firmware
+and handles its interrupts. Do not treat the bootargs property alone as
+an indication that q6v5-upd owns the UserPD.
+
+Signed-off-by: Alan Gao <1226010136@qq.com>
+---
+ drivers/net/wireless/ath/ath12k/ahb.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+--- a/drivers/net/wireless/ath/ath12k/ahb.c
++++ b/drivers/net/wireless/ath/ath12k/ahb.c
+@@ -335,7 +335,8 @@ static bool ath12k_ahb_uses_remoteproc_userpd(struct ath12k_ahb *ab_ahb)
+ {
+ 	struct device_node *np = ab_ahb->tgt_rproc->dev.parent->of_node;
+ 
+-	return np && of_property_read_bool(np, "qcom,userpd-bootargs");
++	return np && of_property_read_bool(np, "qcom,userpd-bootargs") &&
++	       !of_property_read_bool(np, "qcom,ath12k-native-userpd");
+ }
+ 
+ static int ath12k_ahb_power_up(struct ath12k_base *ab)
