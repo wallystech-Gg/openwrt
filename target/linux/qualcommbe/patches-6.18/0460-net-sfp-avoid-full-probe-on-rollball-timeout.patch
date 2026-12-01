@@ -1,0 +1,35 @@
+From: Daniel Pawlik <pawlik.dan@gmail.com>
+Subject: [PATCH] net: sfp: avoid a full PHY probe on RollBall timeout
+
+Some copper modules use the same EEPROM identifiers as RollBall
+modules but do not provide the management bridge. Keep the existing
+SFP retries for slow bridges, but avoid starting a full Clause 45
+scan when a single PMA/PMD identification read already times out.
+
+Link: https://lore.kernel.org/netdev/20261125165417.3422927-1-pawlik.dan@gmail.com/
+Signed-off-by: Daniel Pawlik <pawlik.dan@gmail.com>
+
+--- a/drivers/net/phy/sfp.c
++++ b/drivers/net/phy/sfp.c
+@@ -2172,5 +2172,6 @@ static int sfp_sm_probe_for_phy(struct sfp *sfp)
+ {
+ 	int err = 0;
++	int id;
+ 
+ 	switch (sfp->mdio_protocol) {
+ 	case MDIO_I2C_NONE:
+@@ -2185,6 +2186,14 @@ static int sfp_sm_probe_for_phy(struct sfp *sfp)
+ 		break;
+ 
+ 	case MDIO_I2C_ROLLBALL:
++		/* A timeout is reported as all ones. Retry from the SFP
++		 * state machine instead of scanning every MMD.
++		 */
++		id = mdiobus_c45_read(sfp->i2c_mii, SFP_PHY_ADDR_ROLLBALL,
++				      MDIO_MMD_PMAPMD, MII_PHYSID1);
++		if (id == 0xffff)
++			return -ENODEV;
++
+ 		err = sfp_sm_probe_phy(sfp, SFP_PHY_ADDR_ROLLBALL, true);
+ 		break;
+ 	}
