@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alan Gao <1226010136@qq.com>
+Date: Fri, 6 Nov 2026 16:00:00 +0800
+Subject: [PATCH] remoteproc: qcom: wcss-sec: stop IPQ5424 UserPD on shutdown
+
+The IPQ5424 WCSS root remoteproc starts its UserPD as part of the secure
+PIL startup. The corresponding stop path currently tears down only the
+root WCSS processor. After a crash or restart, the UserPD can remain
+marked as running, causing a later start to skip reloading its firmware
+and leaving ath12k in an inconsistent state.
+
+Stop the UserPD before tearing down the root WCSS when the device tree
+enables the UserPD bootargs path. Continue the root shutdown if stopping
+the UserPD times out, so a failed UserPD acknowledgement cannot prevent
+the root remoteproc from being cleaned up.
+
+Signed-off-by: Alan Gao <1226010136@qq.com>
+---
+ drivers/remoteproc/qcom_q6v5_wcss_sec.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+--- a/drivers/remoteproc/qcom_q6v5_wcss_sec.c
++++ b/drivers/remoteproc/qcom_q6v5_wcss_sec.c
+@@ -120,6 +120,12 @@ static int wcss_sec_stop(struct rproc *rproc)
+ 	struct device *dev = wcss->dev;
+ 	int ret;
+ 
++	if (of_property_read_bool(wcss->dev->of_node, "qcom,userpd-bootargs")) {
++		ret = q6v5_stop_user_pd(rproc);
++		if (ret)
++			dev_warn(dev, "failed to stop UserPD: %d\n", ret);
++	}
++
+ 	if (wcss->desc->use_tmelcom) {
+ 		struct tmel_sec_auth tsa = {0};
+ 		struct tmel_qmp_msg tqm;
+-- 
+2.34.1

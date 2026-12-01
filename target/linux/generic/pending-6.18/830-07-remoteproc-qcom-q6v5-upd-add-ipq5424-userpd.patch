@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alan Gao <1226010136@qq.com>
+Date: Tue, 4 Nov 2026 00:00:00 +0800
+Subject: [PATCH] remoteproc: qcom: add IPQ5424 UserPD support
+
+The IPQ5424 WCSS contains a root Q6 processor and a separate UserPD used
+by the integrated Wi-Fi device. The root processor must load the UserPD
+image and signal its spawn state before the ath12k AHB device can start.
+
+Add the UserPD remoteproc driver and connect it to the secure WCSS start
+and stop paths. The driver uses the existing SMEM state and MDT loader
+interfaces and is enabled only for the IPQ5424 UserPD compatible.
+
+Signed-off-by: Alan Gao <1226010136@qq.com>
+---
+ drivers/remoteproc/Kconfig               | 13 +++++++++++++
+ drivers/remoteproc/Makefile              |  1 +
+ drivers/remoteproc/qcom_q6v5_wcss_sec.c |  4 ++++
+ 3 files changed, 18 insertions(+)
+
+--- a/drivers/remoteproc/Kconfig
++++ b/drivers/remoteproc/Kconfig
+@@ -276,1 +276,14 @@
++config QCOM_Q6V5_UPD
++	tristate "Qualcomm WCSS UserPD support"
++	depends on OF && ARCH_QCOM
++	depends on QCOM_Q6V5_WCSS_SEC
++	depends on QCOM_SMEM_STATE
++	select QCOM_MDT_LOADER
++	default QCOM_Q6V5_WCSS_SEC
++	help
++	  Say y here to support the User Protection Domain used by the
++	  IPQ5424 WCSS wireless subsystem.
++
++	  The UserPD is loaded and started by the secure WCSS driver before
++	  the integrated ath12k device is initialized.
+
+ config QCOM_SYSMON
+--- a/drivers/remoteproc/Makefile
++++ b/drivers/remoteproc/Makefile
+@@ -31,1 +31,2 @@
+ obj-$(CONFIG_QCOM_Q6V5_WCSS_SEC)	+= qcom_q6v5_wcss_sec.o
++obj-$(CONFIG_QCOM_Q6V5_UPD)	+= qcom_q6v5_upd.o
+--- a/drivers/remoteproc/qcom_q6v5_wcss_sec.c
++++ b/drivers/remoteproc/qcom_q6v5_wcss_sec.c
+@@ -20,1 +20,2 @@
+ #include "qcom_pil_info.h"
++#include "qcom_q6v5_upd.h"
+@@ -114,6 +114,9 @@ static int wcss_sec_start(struct rproc *rproc)
+ 	ret = qcom_q6v5_wait_for_start(&wcss->q6, Q6_WAIT_TIMEOUT);
+ 	if (ret == -ETIMEDOUT)
+ 		dev_err(dev, "start timed out\n");
+ 
++	if (!ret && !of_property_read_bool(rproc->dev.parent->of_node,
++					   "qcom,ath12k-native-userpd"))
++		ret = q6v5_start_user_pd(rproc);
+ unprepare:
+ 	qcom_q6v5_unprepare(&wcss->q6);
+-- 
+2.34.1
