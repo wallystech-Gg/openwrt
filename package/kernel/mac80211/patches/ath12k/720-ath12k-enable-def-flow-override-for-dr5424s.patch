@@ -1,0 +1,35 @@
+Subject: wifi: ath12k: set default flow override on Wallys DR5424S
+
+Keep the integrated IPQ5424 radio and the external QCN9274 on the
+verified WMI resource configuration used with the DR5424S board data.
+Limit the override to those two devices on this board.
+
+--- a/drivers/net/wireless/ath/ath12k/wmi.c
++++ b/drivers/net/wireless/ath/ath12k/wmi.c
+@@ -4240,6 +4240,16 @@ static int ath12k_init_cmd_send(struct ath12k_wmi_pdev *wmi,
+ 
+ 	ath12k_wmi_copy_resource_config(ab, cfg, &arg->res_cfg);
+ 
++	if (of_machine_is_compatible("wallys,dr5424s") &&
++	    ((ab->hw_rev == ATH12K_HW_QCN9274_HW20 &&
++	      ab->hif.bus == ATH12K_BUS_PCI &&
++	      !strcmp(dev_name(ab->dev), "0002:01:00.0")) ||
++	     (ab->hw_rev == ATH12K_HW_IPQ5424_HW10 &&
++	      ab->hif.bus == ATH12K_BUS_AHB &&
++	      !strcmp(dev_name(ab->dev), "c000000.wifi"))))
++		cfg->host_service_flags |=
++			cpu_to_le32(BIT(WMI_RSRC_CFG_HOST_SVC_FLAG_DEF_FLOW_OVERRIDE_SET_BIT));
++
+ 	cfg->tlv_header = ath12k_wmi_tlv_cmd_hdr(WMI_TAG_RESOURCE_CONFIG,
+ 						 sizeof(*cfg));
+ 
+--- a/drivers/net/wireless/ath/ath12k/wmi.h
++++ b/drivers/net/wireless/ath/ath12k/wmi.h
+@@ -2566,6 +2566,7 @@ struct wmi_init_cmd {
+ 
+ #define WMI_RSRC_CFG_HOST_SVC_FLAG_REG_CC_EXT_SUPPORT_BIT 4
+ #define WMI_RSRC_CFG_HOST_SVC_FLAG_REO_QREF_SUPPORT_BIT   12
++#define WMI_RSRC_CFG_HOST_SVC_FLAG_DEF_FLOW_OVERRIDE_SET_BIT 19
+ #define WMI_RSRC_CFG_FLAGS2_RX_PEER_METADATA_VERSION		GENMASK(5, 4)
+ #define WMI_RSRC_CFG_FLAG1_BSS_CHANNEL_INFO_64	BIT(5)
+ #define WMI_RSRC_CFG_FLAGS2_CALC_NEXT_DTIM_COUNT_SET      BIT(9)
